@@ -6,7 +6,7 @@ function headers() {
 	return {
 		Accept: 'application/json',
 		'Content-Type': 'application/json',
-		'X-Emby-Authorization': `MediaBrowser Client="Zentrmrs", Device="PC", DeviceId="zentrmrs-device", Version="1.0.0", Token="${JELLY_TOKEN}"`
+		Authorization: `MediaBrowser Client="ZentrMRS", Device="PC", DeviceId="zentrmrs-device", Version="1.0.0", Token="${JELLY_TOKEN}"`
 	};
 }
 
