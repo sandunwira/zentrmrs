@@ -3,7 +3,21 @@ const LASTFM_BASE = 'https://ws.audioscrobbler.com/2.0/';
 
 async function fetchJson(url) {
 	const res = await fetch(url);
-	if (!res.ok) throw new Error(`Last.fm error ${res.status}`);
+	if (!res.ok) {
+		let details = '';
+		let code;
+		try {
+			const data = await res.json();
+			details = data?.message || '';
+			code = data?.error;
+		} catch {
+			// ignore non-JSON error body
+		}
+		const err = new Error(details ? `Last.fm error ${res.status}: ${details}` : `Last.fm error ${res.status}`);
+		err.status = res.status;
+		err.code = code;
+		throw err;
+	}
 	return res.json();
 }
 

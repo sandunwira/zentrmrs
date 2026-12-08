@@ -109,6 +109,41 @@ async function resolveYoutubeVideoId(query) {
 	});
 }
 
+async function recommendViaYoutubeMusic(seeds, limit = 20) {
+	return new Promise((resolve, reject) => {
+		const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+		const py = spawn(pythonCmd, ['ytmusic.py', '--recommend', String(limit)], {
+			cwd: __dirname,
+			env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+		});
+
+		let out = '';
+		let err = '';
+		py.stdout.on('data', (d) => out += d.toString());
+		py.stderr.on('data', (d) => err += d.toString());
+
+		py.on('close', (code) => {
+			if (code !== 0) {
+				reject(new Error(err.trim() || `ytmusic.py --recommend exited with code ${code}`));
+				return;
+			}
+			try {
+				const parsed = JSON.parse(out.trim() || '[]');
+				resolve(Array.isArray(parsed) ? parsed : []);
+			} catch (parseErr) {
+				reject(new Error(`Invalid JSON from ytmusic.py: ${parseErr.message}`));
+			}
+		});
+
+		py.on('error', (e) => {
+			reject(new Error(`Failed to spawn python: ${e.message}`));
+		});
+
+		py.stdin.write(JSON.stringify(seeds));
+		py.stdin.end();
+	});
+}
+
 // --- Routes ---
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -194,25 +229,44 @@ app.get('/api/discover', async (req, res) => {
 		}
 		const seeds = shuffled.slice(0, Math.min(seedCount, shuffled.length));
 
-		const gathered = [];
-		for (const seed of seeds) {
-			const artist = seed.Artists?.[0] || seed.AlbumArtist || seed.Artist || '';
-			const track = seed.Name || '';
-			const recs = await similarTracksForSeed({ artist, track, limit: 5 });
-			gathered.push(...recs.map((r) => ({ ...r, seedTrack: track, seedArtist: artist })));
-		}
-
-		const deduped = uniqueRecommendations(gathered, tracks);
+		const seedInputs = seeds.map((seed) => ({
+			artist: seed.Artists?.[0] || seed.AlbumArtist || seed.Artist || '',
+			track: seed.Name || ''
+		}));
 
 		const previewLimit = Number(req.query.previewLimit || 20);
-		const previewed = [];
-		for (const rec of deduped.slice(0, previewLimit)) {
-			const yt = await resolveYoutubeVideoId(`${rec.artist} ${rec.name}`);
-			previewed.push({ ...rec, youtubeVideoId: yt });
+		let previewed = [];
+		let useYoutubeFallback = false;
+
+		try {
+			const gathered = [];
+			for (const seed of seedInputs) {
+				const recs = await similarTracksForSeed({ artist: seed.artist, track: seed.track, limit: 5 });
+				gathered.push(...recs.map((r) => ({ ...r, seedTrack: seed.track, seedArtist: seed.artist })));
+			}
+
+			if (gathered.length > 0) {
+				const deduped = uniqueRecommendations(gathered, tracks);
+				for (const rec of deduped.slice(0, previewLimit)) {
+					const yt = await resolveYoutubeVideoId(`${rec.artist} ${rec.name}`);
+					previewed.push({ ...rec, youtubeVideoId: yt });
+				}
+			} else {
+				useYoutubeFallback = true;
+			}
+		} catch (lastfmErr) {
+			console.warn('[Discover] Last.fm unavailable, falling back to YouTube Music:', lastfmErr.message);
+			useYoutubeFallback = true;
+		}
+
+		if (useYoutubeFallback) {
+			const ytRecs = await recommendViaYoutubeMusic(seedInputs.slice(0, 6), previewLimit);
+			previewed = uniqueRecommendations(ytRecs, tracks).slice(0, previewLimit);
 		}
 
 		res.json({ library: view.Name, count: previewed.length, items: previewed });
 	} catch (error) {
+		console.error('[Discover] Error:', error);
 		res.status(500).json({ error: error.message });
 	}
 });

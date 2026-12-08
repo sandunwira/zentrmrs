@@ -1,6 +1,84 @@
 @import "tailwindcss";
 
+@theme {
+	--font-sans: "Lexend", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+	color-scheme: dark;
+}
+
 html {
-	font-family: "Lexend", sans-serif;
+	font-family: var(--font-sans);
 	scroll-behavior: smooth;
+	background-color: #080809;
+	color: #f5f5f5;
+}
+
+body {
+	min-height: 100vh;
+	background-color: #080809;
+	background-image:
+		radial-gradient(ellipse 75% 40% at 50% -8%, rgba(255, 255, 255, 0.055), transparent 70%),
+		linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+		linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+	background-size: 100% 100%, 48px 48px, 48px 48px;
+	background-attachment: fixed;
+}
+
+/* Monochrome scrollbar */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: #2e2e33 #0b0b0d;
+}
+
+*::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+	background: #0b0b0d;
+}
+
+*::-webkit-scrollbar-thumb {
+	background-color: #2e2e33;
+	border-radius: 0;
+	border: 2px solid #0b0b0d;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background-color: #52525b;
+}
+
+@keyframes eq-pulse {
+	0%, 100% {
+		transform: scaleY(0.28);
+	}
+	50% {
+		transform: scaleY(1);
+	}
+}
+
+.eq-bar {
+	transform-origin: bottom;
+	animation: eq-pulse 0.85s ease-in-out infinite;
+}
+
+.eq-bar-2 {
+	animation-delay: 0.18s;
+	animation-duration: 0.7s;
+}
+
+.eq-bar-3 {
+	animation-delay: 0.34s;
+	animation-duration: 0.95s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.eq-bar {
+		animation: none;
+		transform: scaleY(0.65);
+	}
 }
