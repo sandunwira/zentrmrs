@@ -200,7 +200,7 @@ export default function LibraryPage() {
 					{filteredCards.map((t) => (
 						<article
 							key={t.id}
-							className="group flex flex-col justify-between border border-white/9 bg-[#111114] p-4 transition-colors duration-150 hover:border-white/35 hover:bg-[#17171c]"
+							className="group flex min-w-0 flex-col justify-between border border-white/9 bg-[#111114] p-4 transition-colors duration-150 hover:border-white/35 hover:bg-[#17171c]"
 						>
 							<div>
 								<h2 className="line-clamp-2 text-sm sm:text-base font-semibold tracking-tight text-neutral-100 group-hover:text-white transition-colors">
