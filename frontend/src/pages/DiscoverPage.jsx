@@ -300,7 +300,7 @@ export default function DiscoverPage() {
 	return (
 		<section className={`space-y-5 ${playingItem ? 'pb-24' : ''}`}>
 			{/* Top Filter & Refresh Bar */}
-			<div className="flex flex-col gap-3 border border-white/[0.1] bg-[#101013] p-3.5 sm:flex-row sm:items-center">
+			<div className="flex flex-col gap-3 border border-white/10 bg-[#101013] p-3.5 sm:flex-row sm:items-center">
 				<div className="relative flex-1">
 					<IconSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
 					<input
@@ -427,7 +427,7 @@ export default function DiscoverPage() {
 						<button
 							type="button"
 							onClick={() => setSearchQuery('')}
-							className="mt-3 border border-white/20 bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white hover:text-black transition-colors"
+							className="mt-3 border border-white/20 bg-white/6 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white hover:text-black transition-colors"
 						>
 							Clear filter
 						</button>
@@ -480,7 +480,7 @@ export default function DiscoverPage() {
 									}
 									disabled={downloadingId === playingItem.youtubeVideoId}
 									aria-label="Download playing track"
-									className="inline-flex items-center gap-1.5 border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-neutral-100 hover:border-white hover:bg-white hover:text-black transition-colors disabled:opacity-40"
+									className="inline-flex items-center gap-1.5 border border-white/15 bg-white/6 px-3 py-1.5 text-xs font-medium text-neutral-100 hover:border-white hover:bg-white hover:text-black transition-colors disabled:opacity-40"
 								>
 									{downloadingId === playingItem.youtubeVideoId ? (
 										<IconLoading className="w-3.5 h-3.5" />

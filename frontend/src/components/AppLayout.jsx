@@ -12,7 +12,7 @@ export default function AppLayout() {
 
 	return (
 		<div className="min-h-screen flex flex-col text-neutral-100">
-			<header className="sticky top-0 z-30 border-b border-white/[0.09] bg-[#080809]/90 backdrop-blur-xl">
+			<header className="sticky top-0 z-30 border-b border-white/9 bg-[#080809]/90 backdrop-blur-xl">
 				<div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
 					<div className="flex items-center gap-3">
 						<BrandMark className="w-8 h-8 shrink-0" />
@@ -28,7 +28,7 @@ export default function AppLayout() {
 
 					<nav
 						aria-label="Primary navigation"
-						className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto items-center gap-1 rounded-none border border-white/[0.1] bg-[#111114] p-1"
+						className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto items-center gap-1 rounded-none border border-white/10 bg-[#111114] p-1"
 					>
 						<NavLink to="/" end className={navLinkClass}>
 							<IconLibrary className="w-4 h-4" />

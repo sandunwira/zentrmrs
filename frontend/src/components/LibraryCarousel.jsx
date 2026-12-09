@@ -60,7 +60,7 @@ export default function LibraryCarousel({
 	};
 
 	return (
-		<section aria-label={`${view.Name} recommendations`} className="space-y-3 border border-white/[0.09] bg-[#0c0c0f] p-4">
+		<section aria-label={`${view.Name} recommendations`} className="space-y-3 border border-white/9 bg-[#0c0c0f] p-4">
 			{/* Library Group Header */}
 			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-3">
 				<div className="flex items-baseline gap-3">
@@ -102,7 +102,7 @@ export default function LibraryCarousel({
 						onClick={() => onRefresh(view)}
 						disabled={loading}
 						aria-label={`Fetch new tracks for ${view.Name}`}
-						className="inline-flex items-center gap-1.5 border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-white hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
+						className="inline-flex items-center gap-1.5 border border-white/15 bg-white/6 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-white hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						{loading ? (
 							<>
@@ -133,7 +133,7 @@ export default function LibraryCarousel({
 						type="button"
 						onClick={() => onRefresh(view)}
 						disabled={loading}
-						className="shrink-0 border border-white/20 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white hover:bg-white hover:text-black transition-colors"
+						className="shrink-0 border border-white/20 bg-white/6 px-2.5 py-1 text-xs font-medium text-white hover:bg-white hover:text-black transition-colors"
 					>
 						Retry
 					</button>
@@ -146,7 +146,7 @@ export default function LibraryCarousel({
 					{Array.from({ length: 4 }).map((_, i) => (
 						<div
 							key={i}
-							className="w-[270px] sm:w-[295px] shrink-0 border border-white/[0.06] bg-[#111114] p-4 animate-pulse space-y-4"
+							className="w-67.5 sm:w-73.75 shrink-0 border border-white/6 bg-[#111114] p-4 animate-pulse space-y-4"
 						>
 							<div className="flex gap-3.5">
 								<div className="h-20 w-20 shrink-0 bg-neutral-800" />
@@ -176,10 +176,10 @@ export default function LibraryCarousel({
 						return (
 							<article
 								key={`${r.artist}-${r.name}-${idx}`}
-								className={`group relative flex w-[270px] sm:w-[295px] shrink-0 snap-start flex-col justify-between border p-4 transition-colors duration-150 ${
+								className={`group relative flex w-67.5 sm:w-73.75 shrink-0 snap-start flex-col justify-between border p-4 transition-colors duration-150 ${
 									isPlaying
 										? 'border-white/55 bg-[#18181d]'
-										: 'border-white/[0.09] bg-[#111114] hover:border-white/35 hover:bg-[#17171c]'
+										: 'border-white/9 bg-[#111114] hover:border-white/35 hover:bg-[#17171c]'
 								}`}
 							>
 								{/* 30s Preview Progress bar */}
@@ -252,7 +252,7 @@ export default function LibraryCarousel({
 								{/* Download Action */}
 								<button
 									type="button"
-									className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-white hover:bg-neutral-100 hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-35"
+									className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-white/15 bg-white/6 px-4 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-white hover:bg-neutral-100 hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-35"
 									onClick={() => onDownload(videoId, `${r.artist} - ${r.name}`)}
 									disabled={!videoId || isDownloading}
 								>
