@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLibrary } from '../context/useLibrary';
 import {
 	fetchDiscoverRecommendations,
@@ -28,9 +28,13 @@ export default function DiscoverPage() {
 	const [refreshingAll, setRefreshingAll] = useState(false);
 	const [playingId, setPlayingId] = useState(null);
 	const [remainingSec, setRemainingSec] = useState(PREVIEW_DURATION_SEC);
+	const [previewError, setPreviewError] = useState('');
 	const [downloadingId, setDownloadingId] = useState(null);
 	const [searchQuery, setSearchQuery] = useState('');
 	const [downloadError, setDownloadError] = useState('');
+	const audioRef = useRef(null);
+	const activePreviewId = useRef(null);
+	const playRequestId = useRef(0);
 
 	// Auto-load any uncached libraries sequentially on open to save bandwidth
 	useEffect(() => {
@@ -90,41 +94,81 @@ export default function DiscoverPage() {
 		};
 	}, [views, loadingViews]);
 
-	useEffect(() => {
-		if (!playingId) return;
-
-		const endAt = Date.now() + PREVIEW_DURATION_SEC * 1000;
-		const interval = setInterval(() => {
-			const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-			setRemainingSec(left);
-			if (left <= 0) {
-				setPlayingId(null);
-			}
-		}, 250);
-
-		return () => clearInterval(interval);
-	}, [playingId]);
+	useEffect(() => () => {
+		playRequestId.current += 1;
+		activePreviewId.current = null;
+		if (audioRef.current) {
+			audioRef.current.pause();
+			audioRef.current.removeAttribute('src');
+			audioRef.current.load();
+		}
+	}, []);
 
 	const stopPreview = () => {
+		playRequestId.current += 1;
+		activePreviewId.current = null;
+		if (audioRef.current) {
+			audioRef.current.pause();
+			audioRef.current.removeAttribute('src');
+			audioRef.current.load();
+		}
 		setPlayingId(null);
 		setRemainingSec(PREVIEW_DURATION_SEC);
 	};
 
 	const togglePlay = (videoId) => {
 		if (!videoId) return;
-		if (playingId === videoId) {
+		if (activePreviewId.current === videoId) {
 			stopPreview();
 			return;
 		}
+
+		const audio = audioRef.current;
+		if (!audio) return;
+
+		const requestId = ++playRequestId.current;
+		activePreviewId.current = videoId;
 		setRemainingSec(PREVIEW_DURATION_SEC);
-		setPlayingId(videoId);
+		setPlayingId(null);
+		setPreviewError('');
+		audio.pause();
+		audio.src = `/api/preview/${encodeURIComponent(videoId)}`;
+		audio.play().then(() => {
+			if (playRequestId.current === requestId) setPlayingId(videoId);
+		}).catch((err) => {
+			if (playRequestId.current !== requestId) return;
+			console.error('Preview playback error:', err);
+			activePreviewId.current = null;
+			setPlayingId(null);
+			setRemainingSec(PREVIEW_DURATION_SEC);
+			setPreviewError('Unable to play this audio preview.');
+		});
+	};
+
+	const updatePreviewTime = (event) => {
+		const left = Math.max(0, Math.ceil(PREVIEW_DURATION_SEC - event.currentTarget.currentTime));
+		setRemainingSec(left);
+		if (left <= 0) stopPreview();
+	};
+
+	const handlePreviewError = () => {
+		if (!activePreviewId.current) return;
+		console.error('Audio preview failed to load.');
+		activePreviewId.current = null;
+		playRequestId.current += 1;
+		setPlayingId(null);
+		setRemainingSec(PREVIEW_DURATION_SEC);
+		setPreviewError('Unable to load this audio preview.');
 	};
 
 	const refreshLibrary = async (view) => {
 		if (!view?.Id || !view?.Name || loadingViewIds[view.Id]) return;
 
 		const previousItems = cacheByView[view.Id]?.items || [];
-		if (playingId && previousItems.some((item) => item.youtubeVideoId === playingId)) {
+		if (
+			activePreviewId.current &&
+			previousItems.some((item) => item.youtubeVideoId === activePreviewId.current)
+		) {
 			stopPreview();
 		}
 
@@ -308,19 +352,22 @@ export default function DiscoverPage() {
 			</div>
 
 			{/* Global Errors */}
-			{(viewsError || downloadError) && (
+			{(viewsError || downloadError || previewError) && (
 				<div
 					role="alert"
 					className="flex items-start justify-between gap-3 border border-white/25 bg-neutral-900 px-4 py-3 text-sm text-neutral-200"
 				>
 					<div className="flex items-start gap-3">
 						<IconAlert className="w-4 h-4 mt-0.5 shrink-0 text-white" />
-						<p className="text-xs text-neutral-300">{viewsError || downloadError}</p>
+						<p className="text-xs text-neutral-300">{viewsError || downloadError || previewError}</p>
 					</div>
-					{downloadError && (
+					{(downloadError || previewError) && (
 						<button
 							type="button"
-							onClick={() => setDownloadError('')}
+							onClick={() => {
+								setDownloadError('');
+								setPreviewError('');
+							}}
 							aria-label="Dismiss error"
 							className="p-1 text-neutral-500 hover:bg-white/10 hover:text-white transition-colors"
 						>
@@ -330,16 +377,14 @@ export default function DiscoverPage() {
 				</div>
 			)}
 
-			{/* Hidden YouTube audio iframe */}
-			{playingId && (
-				<iframe
-					key={playingId}
-					title="audio preview"
-					src={`https://www.youtube.com/embed/${playingId}?autoplay=1&controls=0&playsinline=1&modestbranding=1&start=30`}
-					className="hidden"
-					allow="autoplay; encrypted-media"
-				/>
-			)}
+			<audio
+				ref={audioRef}
+				className="hidden"
+				preload="none"
+				onTimeUpdate={updatePreviewTime}
+				onEnded={stopPreview}
+				onError={handlePreviewError}
+			/>
 
 			{/* Loading Views */}
 			{loadingViews && (

@@ -15,6 +15,7 @@ const __dirname = path.dirname(__filename);
 // --- Constants ---
 const PORT = process.env.PORT || 4000;
 const TEMP_DIR = path.join(__dirname, 'temp_downloads');
+const previewDownloads = new Map();
 
 // Ensure temp directory exists
 if (!fs.existsSync(TEMP_DIR)) {
@@ -268,6 +269,101 @@ app.get('/api/discover', async (req, res) => {
 	} catch (error) {
 		console.error('[Discover] Error:', error);
 		res.status(500).json({ error: error.message });
+	}
+});
+
+async function prepareAudioPreview(videoId) {
+	const cacheFile = path.join(TEMP_DIR, `${videoId}_preview.mp3`);
+	const maxAge = 2 * 60 * 60 * 1000;
+
+	if (fs.existsSync(cacheFile)) {
+		const stats = fs.statSync(cacheFile);
+		if (stats.size > 0 && Date.now() - stats.mtimeMs <= maxAge) return cacheFile;
+		fs.unlinkSync(cacheFile);
+	}
+
+	const pendingDownload = previewDownloads.get(videoId);
+	if (pendingDownload) {
+		await pendingDownload;
+		return cacheFile;
+	}
+
+	const tempFile = path.join(
+		TEMP_DIR,
+		`${videoId}_${Date.now()}_${Math.random().toString(36).substring(7)}_preview.mp3`
+	);
+	const url = `https://www.youtube.com/watch?v=${videoId}`;
+	const args = [
+		'-f', 'bestaudio',
+		'--extract-audio',
+		'--audio-format', 'mp3',
+		'--audio-quality', '5',
+		'--download-sections', '*00:00:30-00:01:00',
+		'--force-keyframes-at-cuts',
+		'--no-playlist',
+		'-o', tempFile,
+		url,
+	];
+
+	const download = (async () => {
+		try {
+			const child = spawn('yt-dlp', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+			let stderr = '';
+			child.stderr.on('data', (data) => { stderr += data.toString(); });
+
+			const exitCode = await new Promise((resolve, reject) => {
+				child.once('error', reject);
+				child.once('close', resolve);
+			});
+
+			if (exitCode !== 0) {
+				throw new Error(`yt-dlp exited with code ${exitCode}: ${stderr}`);
+			}
+
+			if (!fs.existsSync(tempFile) || fs.statSync(tempFile).size === 0) {
+				throw new Error('Audio preview is empty or missing.');
+			}
+
+			fs.renameSync(tempFile, cacheFile);
+		} catch (error) {
+			if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+			throw error;
+		}
+	})();
+	previewDownloads.set(videoId, download);
+
+	try {
+		await download;
+		return cacheFile;
+	} finally {
+		if (previewDownloads.get(videoId) === download) previewDownloads.delete(videoId);
+	}
+}
+
+app.get('/api/preview/:videoId', async (req, res) => {
+	const videoId = String(req.params.videoId || '');
+	if (!/^[\w-]{11}$/.test(videoId)) {
+		return res.status(400).json({ error: 'Invalid YouTube video ID' });
+	}
+
+	try {
+		const audioFile = await prepareAudioPreview(videoId);
+		res.setHeader('Content-Type', 'audio/mpeg');
+		res.setHeader('Content-Disposition', 'inline; filename="preview.mp3"');
+		res.setHeader('Cache-Control', 'private, max-age=7200');
+		res.sendFile(audioFile, (error) => {
+			if (error) {
+				console.error('[Preview] Stream error:', error);
+				if (!res.headersSent) {
+					res.status(500).json({ error: 'Failed to stream audio preview.' });
+				}
+			}
+		});
+	} catch (error) {
+		console.error('[Preview] Failed to prepare audio:', error);
+		if (!res.headersSent) {
+			res.status(502).json({ error: 'Failed to prepare audio preview.' });
+		}
 	}
 });
 
