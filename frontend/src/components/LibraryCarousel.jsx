@@ -17,6 +17,8 @@ export default function LibraryCarousel({
 	loading,
 	error,
 	playingId,
+	loadingPreviewId,
+	playbackReady,
 	remainingSec,
 	progressPct,
 	downloadingId,
@@ -171,6 +173,7 @@ export default function LibraryCarousel({
 					{items.map((r, idx) => {
 						const videoId = r.youtubeVideoId;
 						const isPlaying = Boolean(videoId && playingId === videoId);
+						const isLoadingPreview = Boolean(videoId && loadingPreviewId === videoId);
 						const isDownloading = Boolean(videoId && downloadingId === videoId);
 
 						return (
@@ -214,8 +217,18 @@ export default function LibraryCarousel({
 											<button
 												type="button"
 												onClick={() => onTogglePlay(videoId)}
-												aria-label={isPlaying ? `Stop preview of ${r.name}` : `Play preview of ${r.name}`}
-												className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+												disabled={!playbackReady}
+												aria-label={
+													isPlaying
+														? `Stop preview of ${r.name}`
+														: isLoadingPreview
+															? `Loading preview of ${r.name}`
+															: playbackReady
+																? `Play preview of ${r.name}`
+																: `Preparing audio player for ${r.name}`
+												}
+												aria-busy={isLoadingPreview}
+												className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-60"
 											>
 												<span
 													className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
@@ -224,7 +237,13 @@ export default function LibraryCarousel({
 															: 'border-white/40 bg-black/70 text-white group-hover:border-white/80 group-hover:bg-black/85'
 													}`}
 												>
-													{isPlaying ? <IconPause className="w-4 h-4" /> : <IconPlay className="w-4 h-4" />}
+													{isPlaying ? (
+														<IconPause className="w-4 h-4" />
+													) : isLoadingPreview || !playbackReady ? (
+														<IconLoading className="w-4 h-4" />
+													) : (
+														<IconPlay className="w-4 h-4" />
+													)}
 												</span>
 											</button>
 										)}

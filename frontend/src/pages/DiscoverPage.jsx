@@ -19,6 +19,63 @@ import {
 
 const PREVIEW_DURATION_SEC = 30;
 const autoAttemptedViews = new Set();
+let youtubeIframeApiPromise;
+
+function loadYouTubeIframeApi() {
+	if (window.YT?.Player) return Promise.resolve(window.YT);
+	if (youtubeIframeApiPromise) return youtubeIframeApiPromise;
+
+	youtubeIframeApiPromise = new Promise((resolve, reject) => {
+		const previousCallback = window.onYouTubeIframeAPIReady;
+		window.onYouTubeIframeAPIReady = () => {
+			try {
+				previousCallback?.();
+			} catch (error) {
+				console.error('Existing YouTube API callback failed:', error);
+			}
+
+			if (window.YT?.Player) {
+				resolve(window.YT);
+			} else {
+				reject(new Error('YouTube player API did not initialize.'));
+			}
+		};
+
+		let script = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+		if (!script) {
+			script = document.createElement('script');
+			script.src = 'https://www.youtube.com/iframe_api';
+			script.async = true;
+			document.head.appendChild(script);
+		}
+
+		script.addEventListener(
+			'error',
+			() => reject(new Error('Failed to load the YouTube player API.')),
+			{ once: true }
+		);
+	});
+
+	return youtubeIframeApiPromise;
+}
+
+function getYouTubePreviewError(code) {
+	switch (code) {
+		case 2:
+			return 'YouTube rejected this video ID (error 2).';
+		case 5:
+			return 'YouTube could not play this video in its HTML5 player (error 5).';
+		case 100:
+			return 'This YouTube video is unavailable, private, or deleted (error 100).';
+		case 101:
+		case 150:
+			return `The video owner does not allow embedded playback (error ${code}).`;
+		case 153:
+			return 'YouTube could not verify this player because its request is missing a referrer (error 153).';
+		default:
+			return `YouTube could not play this preview (error ${code}).`;
+	}
+}
 
 export default function DiscoverPage() {
 	const { views, loadingViews, viewsError } = useLibrary();
@@ -27,14 +84,16 @@ export default function DiscoverPage() {
 	const [errorByView, setErrorByView] = useState({});
 	const [refreshingAll, setRefreshingAll] = useState(false);
 	const [playingId, setPlayingId] = useState(null);
+	const [loadingPreviewId, setLoadingPreviewId] = useState(null);
 	const [remainingSec, setRemainingSec] = useState(PREVIEW_DURATION_SEC);
+	const [playerReady, setPlayerReady] = useState(false);
 	const [previewError, setPreviewError] = useState('');
 	const [downloadingId, setDownloadingId] = useState(null);
 	const [searchQuery, setSearchQuery] = useState('');
 	const [downloadError, setDownloadError] = useState('');
-	const audioRef = useRef(null);
+	const playerContainerRef = useRef(null);
+	const playerRef = useRef(null);
 	const activePreviewId = useRef(null);
-	const playRequestId = useRef(0);
 
 	// Auto-load any uncached libraries sequentially on open to save bandwidth
 	useEffect(() => {
@@ -94,25 +153,30 @@ export default function DiscoverPage() {
 		};
 	}, [views, loadingViews]);
 
-	useEffect(() => () => {
-		playRequestId.current += 1;
-		activePreviewId.current = null;
-		if (audioRef.current) {
-			audioRef.current.pause();
-			audioRef.current.removeAttribute('src');
-			audioRef.current.load();
-		}
-	}, []);
+	useEffect(() => {
+		if (!playingId) return;
+
+		const endAt = Date.now() + PREVIEW_DURATION_SEC * 1000;
+		const interval = setInterval(() => {
+			const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+			setRemainingSec(left);
+			if (left <= 0) {
+				activePreviewId.current = null;
+				playerRef.current?.stopVideo();
+				setPlayingId(null);
+				setLoadingPreviewId(null);
+				setRemainingSec(PREVIEW_DURATION_SEC);
+			}
+		}, 250);
+
+		return () => clearInterval(interval);
+	}, [playingId]);
 
 	const stopPreview = () => {
-		playRequestId.current += 1;
 		activePreviewId.current = null;
-		if (audioRef.current) {
-			audioRef.current.pause();
-			audioRef.current.removeAttribute('src');
-			audioRef.current.load();
-		}
+		playerRef.current?.stopVideo();
 		setPlayingId(null);
+		setLoadingPreviewId(null);
 		setRemainingSec(PREVIEW_DURATION_SEC);
 	};
 
@@ -123,42 +187,23 @@ export default function DiscoverPage() {
 			return;
 		}
 
-		const audio = audioRef.current;
-		if (!audio) return;
+		if (!playerReady || !playerRef.current) {
+			setPreviewError('Audio player is still loading. Please try again shortly.');
+			return;
+		}
 
-		const requestId = ++playRequestId.current;
 		activePreviewId.current = videoId;
 		setRemainingSec(PREVIEW_DURATION_SEC);
 		setPlayingId(null);
+		setLoadingPreviewId(videoId);
 		setPreviewError('');
-		audio.pause();
-		audio.src = `/api/preview/${encodeURIComponent(videoId)}`;
-		audio.play().then(() => {
-			if (playRequestId.current === requestId) setPlayingId(videoId);
-		}).catch((err) => {
-			if (playRequestId.current !== requestId) return;
-			console.error('Preview playback error:', err);
-			activePreviewId.current = null;
-			setPlayingId(null);
-			setRemainingSec(PREVIEW_DURATION_SEC);
-			setPreviewError('Unable to play this audio preview.');
+		playerRef.current.setVolume(100);
+		playerRef.current.unMute();
+		playerRef.current.loadVideoById({
+			videoId,
+			startSeconds: 30,
+			endSeconds: 60,
 		});
-	};
-
-	const updatePreviewTime = (event) => {
-		const left = Math.max(0, Math.ceil(PREVIEW_DURATION_SEC - event.currentTarget.currentTime));
-		setRemainingSec(left);
-		if (left <= 0) stopPreview();
-	};
-
-	const handlePreviewError = () => {
-		if (!activePreviewId.current) return;
-		console.error('Audio preview failed to load.');
-		activePreviewId.current = null;
-		playRequestId.current += 1;
-		setPlayingId(null);
-		setRemainingSec(PREVIEW_DURATION_SEC);
-		setPreviewError('Unable to load this audio preview.');
 	};
 
 	const refreshLibrary = async (view) => {
@@ -275,6 +320,111 @@ export default function DiscoverPage() {
 			.filter((section) => !normalizedQuery || section.items.length > 0 || section.isLoading);
 	}, [views, cacheByView, normalizedQuery, loadingViewIds, errorByView]);
 
+	const firstVideoId = useMemo(
+		() => librarySections.flatMap((section) => section.items).find((item) => item.youtubeVideoId)?.youtubeVideoId,
+		[librarySections]
+	);
+
+	useEffect(() => {
+		if (!firstVideoId || playerRef.current) return undefined;
+		let cancelled = false;
+
+		loadYouTubeIframeApi()
+			.then((YT) => {
+				if (cancelled || playerRef.current) return;
+
+				const playerContainer = document.createElement('div');
+				Object.assign(playerContainer.style, {
+					position: 'fixed',
+					left: '-10000px',
+					top: '0',
+					width: '200px',
+					height: '200px',
+					overflow: 'hidden',
+					pointerEvents: 'none',
+				});
+				playerContainer.setAttribute('aria-hidden', 'true');
+				const playerIframe = document.createElement('iframe');
+				const playerUrl = new URL(`https://www.youtube.com/embed/${firstVideoId}`);
+				playerUrl.search = new URLSearchParams({
+					autoplay: '0',
+					controls: '0',
+					disablekb: '1',
+					enablejsapi: '1',
+					origin: window.location.origin,
+					playsinline: '1',
+				}).toString();
+				playerIframe.src = playerUrl.toString();
+				playerIframe.width = '200';
+				playerIframe.height = '200';
+				playerIframe.title = 'audio preview';
+				playerIframe.referrerPolicy = 'strict-origin-when-cross-origin';
+				playerIframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+				playerContainer.appendChild(playerIframe);
+				document.body.appendChild(playerContainer);
+				playerContainerRef.current = playerContainer;
+
+				try {
+					playerRef.current = new YT.Player(playerIframe, {
+						events: {
+							onReady: (event) => {
+								event.target.getIframe().tabIndex = -1;
+								if (playerRef.current === event.target) setPlayerReady(true);
+							},
+							onStateChange: (event) => {
+								if (event.data === YT.PlayerState.PLAYING && activePreviewId.current) {
+									setPlayingId(activePreviewId.current);
+									setLoadingPreviewId(null);
+									setPreviewError('');
+								} else if (event.data === YT.PlayerState.ENDED) {
+									activePreviewId.current = null;
+									setPlayingId(null);
+									setLoadingPreviewId(null);
+									setRemainingSec(PREVIEW_DURATION_SEC);
+								}
+							},
+							onAutoplayBlocked: () => {
+								activePreviewId.current = null;
+								setPlayingId(null);
+								setLoadingPreviewId(null);
+								setRemainingSec(PREVIEW_DURATION_SEC);
+								setPreviewError('Your browser blocked audio playback. Tap the track again to retry.');
+							},
+							onError: (event) => {
+								console.error('YouTube preview error:', event.data);
+								if (!activePreviewId.current) return;
+								activePreviewId.current = null;
+								setPlayingId(null);
+								setLoadingPreviewId(null);
+								setRemainingSec(PREVIEW_DURATION_SEC);
+								setPreviewError(getYouTubePreviewError(event.data));
+							},
+						},
+					});
+				} catch (error) {
+					playerContainer.remove();
+					playerContainerRef.current = null;
+					throw error;
+				}
+			})
+			.catch((error) => {
+				if (cancelled) return;
+				console.error('YouTube player initialization failed:', error);
+				setPreviewError('Unable to initialize audio playback.');
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [firstVideoId]);
+
+	useEffect(() => () => {
+		playerRef.current?.destroy();
+		playerRef.current = null;
+		playerContainerRef.current?.remove();
+		playerContainerRef.current = null;
+	}, []);
+
 	const totalTrackCount = useMemo(
 		() => librarySections.reduce((sum, s) => sum + s.items.length, 0),
 		[librarySections]
@@ -377,15 +527,6 @@ export default function DiscoverPage() {
 				</div>
 			)}
 
-			<audio
-				ref={audioRef}
-				className="hidden"
-				preload="none"
-				onTimeUpdate={updatePreviewTime}
-				onEnded={stopPreview}
-				onError={handlePreviewError}
-			/>
-
 			{/* Loading Views */}
 			{loadingViews && (
 				<div className="border border-white/10 bg-[#101013] px-6 py-10 text-center text-xs font-mono text-neutral-400">
@@ -404,6 +545,8 @@ export default function DiscoverPage() {
 							loading={section.isLoading}
 							error={section.error}
 							playingId={playingId}
+							loadingPreviewId={loadingPreviewId}
+							playbackReady={playerReady}
 							remainingSec={remainingSec}
 							progressPct={progressPct}
 							downloadingId={downloadingId}
