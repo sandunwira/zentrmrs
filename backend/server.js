@@ -144,6 +144,53 @@ async function recommendViaYoutubeMusic(seeds, limit = 20) {
 	});
 }
 
+async function squareEmbeddedArtwork(filePath) {
+	const processedPath = `${filePath}.square.mp3`;
+	const args = [
+		'-nostdin',
+		'-hide_banner',
+		'-loglevel', 'error',
+		'-y',
+		'-i', filePath,
+		'-map', '0:a',
+		'-map', '0:v:0?',
+		'-map_metadata', '0',
+		'-c:a', 'copy',
+		'-c:v', 'mjpeg',
+		'-vf', 'crop=min(iw\\,ih):min(iw\\,ih)',
+		'-disposition:v', 'attached_pic',
+		'-id3v2_version', '3',
+		'-metadata:s:v', 'title=Album cover',
+		'-metadata:s:v', 'comment=Cover (front)',
+		processedPath
+	];
+
+	try {
+		await new Promise((resolve, reject) => {
+			const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+			let stderr = '';
+
+			child.stderr.on('data', (data) => stderr += data.toString());
+			child.on('error', (error) => reject(new Error(`Failed to start ffmpeg: ${error.message}`)));
+			child.on('close', (code) => {
+				if (code === 0) {
+					resolve();
+				} else {
+					reject(new Error(stderr.trim() || `ffmpeg exited with code ${code}`));
+				}
+			});
+		});
+
+		if (!fs.existsSync(processedPath) || fs.statSync(processedPath).size === 0) {
+			throw new Error('ffmpeg did not produce a processed audio file');
+		}
+
+		fs.renameSync(processedPath, filePath);
+	} finally {
+		if (fs.existsSync(processedPath)) fs.unlinkSync(processedPath);
+	}
+}
+
 // --- Routes ---
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -317,6 +364,14 @@ app.get('/api/download', async (req, res) => {
 		if (!fs.existsSync(tempFile) || fs.statSync(tempFile).size === 0) {
 			if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
 			return res.status(500).json({ error: 'Output file is empty or missing' });
+		}
+
+		try {
+			await squareEmbeddedArtwork(tempFile);
+		} catch (error) {
+			if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+			console.error('Album art processing failed:', error);
+			return res.status(500).json({ error: 'Failed to process embedded album art', details: error.message });
 		}
 
 		const stat = fs.statSync(tempFile);

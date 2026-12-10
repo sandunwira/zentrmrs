@@ -20,6 +20,7 @@ ZentrMRS is a local music discovery app built around your Jellyfin library. It c
 - [Node.js](https://nodejs.org/en) 18 or newer
 - [Python 3](https://www.python.org) available on your `PATH`
 - `yt-dlp` installed and available on your `PATH`
+- `ffmpeg` installed and available on your `PATH` (used to crop downloaded cover art to a square)
 - A Jellyfin server, user ID, and API token
 - A Last.fm API key for recommendations
 
